@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # The app does not use the generated table managers
+          generate_manager: false

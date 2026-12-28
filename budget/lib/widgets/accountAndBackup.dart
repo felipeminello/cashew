@@ -36,6 +36,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:googleapis/gmail/v1.dart' as gMail;
+import 'package:googleapis/oauth2/v2.dart' as oauth2;
 import 'package:google_sign_in/google_sign_in.dart' as signIn;
 import 'package:http/http.dart' as http;
 import 'package:shimmer/shimmer.dart';
@@ -70,8 +71,101 @@ class GoogleAuthClient extends http.BaseClient {
   }
 }
 
+// Signing in (authentication) and accessing Google APIs (authorization) are separate steps
+// This keeps the signed in account together with the scopes it was signed in with
+class GoogleUser {
+  GoogleUser({
+    required this.id,
+    required this.email,
+    required this.scopes,
+    required signIn.GoogleSignInAuthorizationClient authorizationClient,
+    this.displayName,
+    this.photoUrl,
+    this.idToken,
+  }) : _authorizationClient = authorizationClient;
+
+  final String id;
+  final String email;
+  final String? displayName;
+  final String? photoUrl;
+  final String? idToken;
+  final List<String> scopes;
+  final signIn.GoogleSignInAuthorizationClient _authorizationClient;
+
+  // Never prompts the user, throws if the access expired or was revoked
+  Future<String> get accessToken async {
+    final signIn.GoogleSignInClientAuthorization? authorization =
+        await _authorizationClient.authorizationForScopes(scopes);
+    if (authorization == null)
+      throw drive.DetailedApiRequestError(401, "Google access not authorized");
+    return authorization.accessToken;
+  }
+
+  Future<Map<String, String>> get authHeaders async =>
+      {"Authorization": "Bearer ${await accessToken}", "X-Goog-AuthUser": "0"};
+}
+
 signIn.GoogleSignIn? googleSignIn;
-signIn.GoogleSignInAccount? googleUser;
+GoogleUser? googleUser;
+
+// GoogleSignIn must only be initialized once
+Future<void>? _googleSignInInitialization;
+Future<signIn.GoogleSignIn> _getGoogleSignIn() async {
+  await (_googleSignInInitialization ??=
+      signIn.GoogleSignIn.instance.initialize(
+    clientId: getPlatform() == PlatformOS.isIOS
+        ? DefaultFirebaseOptions.currentPlatform.iosClientId
+        : null,
+  ));
+  return signIn.GoogleSignIn.instance;
+}
+
+Future<GoogleUser> _requestGoogleUser(
+  signIn.GoogleSignIn googleSignIn, {
+  required List<String> scopes,
+  required bool silentSignIn,
+}) async {
+  // On web signing in is only possible with a button rendered by Google
+  // Instead, request the scopes (always opens a popup) and use them to get the account details
+  if (kIsWeb) {
+    final signIn.GoogleSignInAuthorizationClient authorizationClient =
+        googleSignIn.authorizationClient;
+    final signIn.GoogleSignInClientAuthorization authorization =
+        await authorizationClient.authorizeScopes(scopes);
+    final oauth2.Userinfo userInfo = await oauth2.Oauth2Api(GoogleAuthClient(
+            {"Authorization": "Bearer ${authorization.accessToken}"}))
+        .userinfo
+        .get();
+    return GoogleUser(
+      id: userInfo.id!,
+      email: userInfo.email!,
+      displayName: userInfo.name,
+      photoUrl: userInfo.picture,
+      scopes: scopes,
+      authorizationClient: authorizationClient,
+    );
+  }
+
+  final signIn.GoogleSignInAccount? account = silentSignIn
+      ? await googleSignIn.attemptLightweightAuthentication()
+      : await googleSignIn.authenticate(scopeHint: scopes);
+  if (account == null) throw ("Login failed");
+
+  if (await account.authorizationClient.authorizationForScopes(scopes) ==
+      null) {
+    if (silentSignIn) throw ("Login failed, missing access to scopes");
+    await account.authorizationClient.authorizeScopes(scopes);
+  }
+  return GoogleUser(
+    id: account.id,
+    email: account.email,
+    displayName: account.displayName,
+    photoUrl: account.photoUrl,
+    idToken: account.authentication.idToken,
+    scopes: scopes,
+    authorizationClient: account.authorizationClient,
+  );
+}
 
 Future<bool> signInGoogle(
     {BuildContext? context,
@@ -129,38 +223,14 @@ Future<bool> signInGoogle(
               ]
             : [])
       ];
-      googleSignIn = getPlatform() == PlatformOS.isIOS
-          ? signIn.GoogleSignIn(
-              clientId: DefaultFirebaseOptions.currentPlatform.iosClientId,
-              scopes: scopes)
-          : signIn.GoogleSignIn.standard(scopes: scopes);
-      // googleSignIn?.currentUser?.clearAuthCache();
-
-      final signIn.GoogleSignInAccount? account = silentSignIn == true
-          ?
-          // kIsWeb
-          //     ? await googleSignIn?.signInSilently()
-          // Google Sign-in silent on web no longer gives access to the scopes
-          // https://pub.dev/packages/google_sign_in_web#differences-between-google-identity-services-sdk-and-google-sign-in-for-web-sdk
-          // await googleSignIn?.signInSilently().then((value) async {
-          //     return await googleSignIn?.signIn();
-          //   })
-          // Currently we do not use silent sign in anymore, as it does not allow any access
-          // to GDrive or other tools, so there is no point to get the username/email form silent
-          kIsWeb
-              ? await googleSignIn?.signIn()
-              : await googleSignIn?.signInSilently()
-          : await googleSignIn?.signIn();
-
-      if (account != null) {
-        // print("ACCOUNT");
-        // print(account);
-        googleUser = account;
-        await updateSettings("currentUserEmail", googleUser?.email ?? "",
-            updateGlobalState: false);
-      } else {
-        throw ("Login failed");
-      }
+      googleSignIn = await _getGoogleSignIn();
+      googleUser = await _requestGoogleUser(
+        googleSignIn!,
+        scopes: scopes,
+        silentSignIn: silentSignIn == true,
+      );
+      await updateSettings("currentUserEmail", googleUser?.email ?? "",
+          updateGlobalState: false);
     }
     if (waitForCompletion == true && context != null) popRoute(context);
     if (next != null) next();
