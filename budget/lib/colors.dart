@@ -268,7 +268,7 @@ class HexColor extends Color {
     }
   }
 
-  HexColor(final String? hexColor, {final Color? defaultColor})
+  HexColor(String? hexColor, {Color? defaultColor})
       : super(_getColorFromHex(hexColor, defaultColor, context));
 }
 
@@ -611,6 +611,7 @@ ThemeData generateThemeDataWithExtension(
 
 ThemeData getLightTheme() {
   Brightness brightness = Brightness.light;
+  ColorScheme colorScheme = getColorScheme(brightness);
   ThemeData themeData = ThemeData(
     // pageTransitionsTheme: PageTransitionsTheme(builders: {
     //   // the page route animation is set in pushRoute() - functions.dart
@@ -621,7 +622,10 @@ ThemeData getLightTheme() {
     // }),
     fontFamily: appStateSettings["font"],
     fontFamilyFallback: ['Inter'],
-    colorScheme: getColorScheme(brightness),
+    colorScheme: colorScheme,
+    // Flutter now defaults these to colorScheme.surface
+    canvasColor: colorScheme.background,
+    scaffoldBackgroundColor: colorScheme.background,
     useMaterial3: true,
     applyElevationOverlayColor: false,
     typography: Typography.material2014(),
@@ -645,6 +649,7 @@ ThemeData getLightTheme() {
 
 ThemeData getDarkTheme() {
   Brightness brightness = Brightness.dark;
+  ColorScheme colorScheme = getColorScheme(brightness);
   ThemeData themeData = ThemeData(
     // pageTransitionsTheme: PageTransitionsTheme(builders: {
     //   // the page route animation is set in pushRoute() - functions.dart
@@ -655,7 +660,10 @@ ThemeData getDarkTheme() {
     // }),
     fontFamily: appStateSettings["font"],
     fontFamilyFallback: ['Inter'],
-    colorScheme: getColorScheme(brightness),
+    colorScheme: colorScheme,
+    // Flutter now defaults these to colorScheme.surface
+    canvasColor: colorScheme.background,
+    scaffoldBackgroundColor: colorScheme.background,
     useMaterial3: true,
     typography: Typography.material2014(),
     splashColor: getPlatform() == PlatformOS.isIOS

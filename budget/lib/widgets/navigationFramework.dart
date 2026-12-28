@@ -71,6 +71,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_lazy_indexed_stack/flutter_lazy_indexed_stack.dart';
+import 'package:google_sign_in/google_sign_in.dart'
+    show GoogleSignInException;
 import 'package:googleapis/drive/v3.dart';
 import 'package:provider/provider.dart';
 // import 'package:feature_discovery/feature_discovery.dart';
@@ -332,7 +334,8 @@ Future<bool> runAllCloudFunctions(BuildContext context,
     if (e is DetailedApiRequestError &&
             e.status == 401 &&
             forceSignIn == true ||
-        e is PlatformException) {
+        e is PlatformException ||
+        e is GoogleSignInException) {
       // Request had invalid authentication credentials. Try logging out and back in.
       // This stems from silent sign-in not providing the credentials for GDrive API for e.g.
       await refreshGoogleSignIn();

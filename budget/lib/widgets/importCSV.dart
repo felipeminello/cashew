@@ -25,7 +25,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'dart:io';
 import 'package:csv/csv.dart';
 import 'package:flutter_charset_detector/flutter_charset_detector.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
@@ -53,19 +52,17 @@ class _ImportCSVState extends State<ImportCSV> {
 
   Future<String?> _getCSVStringFromBackupFile() async {
     dynamic csvStringOut = await openLoadingPopupTryCatch(() async {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
+      PlatformFile? result = await FilePicker.pickFile(
         allowedExtensions: ['csv'],
         type: FileType.custom,
       );
 
       if (result != null) {
         String csvString;
+        Uint8List fileBytes = await result.readAsBytes();
         if (kIsWeb) {
-          List<int> fileBytes = result.files.single.bytes!;
           csvString = utf8.decode(fileBytes);
         } else {
-          File file = File(result.files.single.path ?? "");
-          Uint8List fileBytes = await file.readAsBytes();
           DecodingResult decoded = await CharsetDetector.autoDecode(fileBytes);
           csvString = decoded.string;
         }
@@ -104,11 +101,10 @@ class _ImportCSVState extends State<ImportCSV> {
   Future<void> _assignColumns(String csvString,
       {bool importFromSheets = false}) async {
     try {
-      List<List<String>> fileContents = CsvToListConverter().convert(
-        csvString,
-        eol: '\n',
-        shouldParseNumbers: false,
-      );
+      List<List<String>> fileContents = Csv(autoDetect: false)
+          .decode(csvString)
+          .map((row) => row.map((field) => field.toString()).toList())
+          .toList();
       int maxColumns = fileContents.fold(
           0, (prev, element) => element.length > prev ? element.length : prev);
 
@@ -830,7 +826,7 @@ Future saveSampleCSV({required BuildContext boxContext}) async {
       "",
       "",
     ]);
-    String csv = ListToCsvConverter().convert(csvData);
+    String csv = Csv().encode(csvData);
     String fileName = "cashew-import-template" +
         DateTime.now().millisecondsSinceEpoch.toString() +
         ".csv";

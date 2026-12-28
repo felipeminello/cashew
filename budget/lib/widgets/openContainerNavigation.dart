@@ -49,8 +49,10 @@ class OpenContainerNavigation extends StatelessWidget {
         if (onClosed != null) onClosed!();
       },
       transitionType: ContainerTransitionType.fade,
+      // OpenContainer uses Material from material_ui, which does not provide the ink
+      // effects and default text style to widgets from flutter/material
       openBuilder: (BuildContext context, VoidCallback _) {
-        return openPage;
+        return Material(type: MaterialType.transparency, child: openPage);
       },
       tappable: false,
       transitionDuration: getPlatform() == PlatformOS.isIOS
@@ -61,10 +63,13 @@ class OpenContainerNavigation extends StatelessWidget {
       closedColor: closedColor ?? Colors.transparent,
       openElevation: 0,
       closedBuilder: (BuildContext context, VoidCallback openContainer) {
-        return button(() {
-          if (onOpen != null) onOpen!();
-          openContainer();
-        });
+        return Material(
+          type: MaterialType.transparency,
+          child: button(() {
+            if (onOpen != null) onOpen!();
+            openContainer();
+          }),
+        );
       },
       closedShape: RoundedRectangleBorder(
         borderRadius: customBorderRadius ??

@@ -45,12 +45,27 @@ Future<AuthResult> checkBiometrics({
       //bool biometricsOnly = (await auth.canCheckBiometrics);
       return (await auth.authenticate(
         localizedReason: "verify-identity".tr(),
-        options: AuthenticationOptions(biometricOnly: false),
+        biometricOnly: false,
       ))
           ? AuthResult.authenticated
           : AuthResult.unauthenticated;
     }
 
+    return isDatabaseImportedOnThisSession
+        ? AuthResult.errorBackupRestoreLaunch
+        : AuthResult.error;
+  } on LocalAuthException catch (e) {
+    // The user did not authenticate, keep the app locked
+    // Any other code means that this device is unable to authenticate
+    const List<LocalAuthExceptionCode> notAuthenticatedCodes = [
+      LocalAuthExceptionCode.userCanceled,
+      LocalAuthExceptionCode.systemCanceled,
+      LocalAuthExceptionCode.timeout,
+      LocalAuthExceptionCode.userRequestedFallback,
+      LocalAuthExceptionCode.unknownError,
+    ];
+    if (notAuthenticatedCodes.contains(e.code))
+      return AuthResult.unauthenticated;
     return isDatabaseImportedOnThisSession
         ? AuthResult.errorBackupRestoreLaunch
         : AuthResult.error;
